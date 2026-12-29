@@ -82,6 +82,44 @@ class TestSuite(unittest.TestCase):
             ctrl, data_decoded = EncDec8B10B.dec_8b10b(data_encoded, verbose)
             assert symbol == data_decoded, "Data Decoded (0x{:02X}) does not match input byte (0x{:02X})".format(data_decoded, symbol)
 
+    def test_undefined_ctrl_symbols(self):
+        print("Testing Undefined Control Symbols...")
+        valid_ctrl_symbols = {0x1c, 0x3c, 0x5c, 0x7c, 0x9c, 0xbc,
+                              0xdc, 0xfc, 0xf7, 0xfb, 0xfd, 0xfe}
+
+        # Examples from issue #10: 0x053 was decoded as K19.7 and
+        # 0x071 as K17.7, neither of which is a defined symbol.
+        for word in (0x053, 0x071):
+            with self.assertRaises(Exception):
+                EncDec8B10B.dec_8b10b(word, verbose)
+
+        # No 10-bit word may decode to an undefined control symbol.
+        for word in range(0x400):
+            try:
+                ctrl, data_decoded = EncDec8B10B.dec_8b10b(word, verbose)
+            except Exception:
+                continue
+            if ctrl:
+                self.assertIn(data_decoded, valid_ctrl_symbols)
+
+        # The encoder must not produce undefined control symbols.
+        for symbol in (0x00, 0xe0, 0xf8, 0xff):
+            for running_disparity in (0, 1):
+                with self.assertRaises(ValueError):
+                    EncDec8B10B.enc_8b10b(
+                        symbol, running_disparity, 1, verbose)
+
+        # All defined control symbols still round-trip at both
+        # running disparities.
+        for symbol in valid_ctrl_symbols:
+            for running_disparity in (0, 1):
+                _, data_encoded = EncDec8B10B.enc_8b10b(
+                    symbol, running_disparity, 1, verbose)
+                ctrl, data_decoded = EncDec8B10B.dec_8b10b(
+                    data_encoded, verbose)
+                self.assertEqual(ctrl, 1)
+                self.assertEqual(data_decoded, symbol)
+
 
 if __name__ == '__main__':
     unittest.main()
